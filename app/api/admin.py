@@ -2,11 +2,15 @@ import json
 from typing import Annotated, Any
 
 import redis.asyncio as aioredis
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.dependencies import get_redis_client, require_role
+from app.core.dependencies import (
+    get_feature_flag_service,
+    get_redis_client,
+    require_role,
+)
 from app.core.settings import settings
 from app.core.tasks import expire_pending_reservations
 from app.db.session import get_db
@@ -15,6 +19,7 @@ from app.models.ticket_type import TicketType
 from app.models.user import User, UserRole
 from app.models.venue import Venue
 from app.schemas.event import EventCreate, EventRead, EventUpdate
+from app.schemas.feature_flag import FlagListResponse, FlagRead, FlagUpdate
 from app.schemas.ticket_type import TicketTypeCreate, TicketTypeRead, TicketTypeUpdate
 from app.schemas.venue import VenueCreate, VenueRead, VenueUpdate
 from app.services.event import (
@@ -23,6 +28,7 @@ from app.services.event import (
     get_events,
     update_existing_event,
 )
+from app.services.feature_flag import FeatureFlagService
 from app.services.ticket_type import (
     create_new_ticket_type,
     delete_existing_ticket_type,
@@ -187,3 +193,68 @@ async def run_sweeper(
     """Manually trigger the stale reservation sweeper job."""
     expire_pending_reservations.send()
     return {"status": "accepted", "message": "Sweeper job enqueued."}
+
+
+# * FeatureFlag Managment
+@router.get("/flags", response_model=FlagListResponse, status_code=status.HTTP_200_OK)
+async def admin_list_flags(
+    current_user: Annotated[User, Depends(require_role(UserRole.admin))],
+    flag_service: Annotated[FeatureFlagService, Depends(get_feature_flag_service)],
+) -> dict[str, list[dict[str, Any]]]:
+    """List all registered feature flags with their current state."""
+    return {"flags": await flag_service.list_flags()}
+
+
+@router.get(
+    "/flags/{flag_key}", response_model=FlagRead, status_code=status.HTTP_200_OK
+)
+async def admin_get_flag(
+    flag_key: str,
+    current_user: Annotated[User, Depends(require_role(UserRole.admin))],
+    flag_service: Annotated[FeatureFlagService, Depends(get_feature_flag_service)],
+) -> dict[str, Any]:
+    """Get the current state of a single feature flag."""
+    try:
+        return await flag_service.get_flag(flag_key)
+    except KeyError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Unknown feature flag: {flag_key}",
+        )
+
+
+@router.post(
+    "/flags/{flag_key}", response_model=FlagRead, status_code=status.HTTP_200_OK
+)
+async def admin_set_flag(
+    flag_key: str,
+    payload: FlagUpdate,
+    current_user: Annotated[User, Depends(require_role(UserRole.admin))],
+    flag_service: Annotated[FeatureFlagService, Depends(get_feature_flag_service)],
+) -> dict[str, Any]:
+    """Toggle a feature flag. Effect is immediate — no restart required."""
+    try:
+        return await flag_service.set_flag(flag_key, payload.enabled)
+    except KeyError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Unknown feature flag: {flag_key}",
+        )
+
+
+@router.delete(
+    "/flags/{flag_key}", response_model=FlagRead, status_code=status.HTTP_200_OK
+)
+async def admin_delete_flag(
+    flag_key: str,
+    current_user: Annotated[User, Depends(require_role(UserRole.admin))],
+    flag_service: Annotated[FeatureFlagService, Depends(get_feature_flag_service)],
+) -> dict[str, Any]:
+    """Delete a flag from Redis, reverting to its registry default."""
+    try:
+        return await flag_service.delete_flag(flag_key)
+    except KeyError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Unknown feature flag: {flag_key}",
+        )

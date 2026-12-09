@@ -1,5 +1,7 @@
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
+from app.models.user import UserRole
+
 
 class UserRequest(BaseModel):
     email: EmailStr
@@ -10,8 +12,8 @@ class UserRequest(BaseModel):
 class UserResponse(BaseModel):
     id: int
     email: EmailStr
-    full_name: str
-    role: str
+    full_name: str = Field(max_length=100)
+    role: UserRole
 
     model_config = ConfigDict(from_attributes=True)
 

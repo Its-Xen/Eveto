@@ -1,4 +1,7 @@
+import fakeredis.aioredis
 import pytest
+from fakeredis import FakeServer
+from redis.asyncio import Redis
 
 from app.core.settings import Environment, Settings
 
@@ -39,3 +42,20 @@ def test_settings() -> Settings:
             "service_name": "eventhub-test",
         },
     )
+
+
+@pytest.fixture
+async def fake_redis() -> Redis:  # type: ignore
+    """In-memory async Redis for unit tests — isolated per test.
+
+    Each test gets a fresh FakeServer so there's zero state leakage
+    between tests. Without this, all tests share the same singleton
+    fake server, causing tests to interfere with each other.
+    """
+    server = FakeServer()  # ← fresh server per test = no leakage
+    redis = fakeredis.FakeAsyncRedis(server=server, decode_responses=True)
+    yield redis
+    try:
+        await redis.aclose()
+    except AttributeError:
+        await redis.close()

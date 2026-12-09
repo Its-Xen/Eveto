@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.circuit_breaker import CircuitBreakerError, payment_circuit_breaker
 from app.core.dependencies import get_current_user
+from app.core.rate_limit import check_redis_rate_limit
 from app.core.settings import settings
 from app.db.session import get_db
 from app.models.user import User
@@ -21,6 +22,7 @@ async def create_reservation_api(
     db: Annotated[AsyncSession, Depends(get_db)],
     current_user: Annotated[User, Depends(get_current_user)],
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-key")] = None,
+    _rate_limit: Annotated[None, Depends(check_redis_rate_limit)] = None,
 ) -> ReservationRead:
     """Create a new ticket reservation (locks inventory)."""
     reservation = await create_new_reservation(

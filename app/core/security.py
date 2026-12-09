@@ -7,10 +7,20 @@ from argon2.exceptions import VerificationError
 
 from app.core.settings import settings
 
-# Initialize the hasher once
-# Argon2id is the default, which provides the best protection against
-# both side-channel attacks and GPU cracking.
-ph = PasswordHasher()
+# Argon2id parameters
+# https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html
+
+# time_cost=3:     Number of iterations. OWASP minimum is 3.
+# memory_cost=65536: 64 MB memory per hash. Resistant to GPU cracking.
+# parallelism=4:   Number of parallel threads. Match to available CPU cores.
+
+# With these settings, verification takes ~50-100ms on modern hardware.
+# If login is slow (>500ms), check container CPU/memory limits, not these params.
+ph = PasswordHasher(
+    time_cost=3,
+    memory_cost=65536,
+    parallelism=4,
+)
 
 
 # Password Hasher/Verifier

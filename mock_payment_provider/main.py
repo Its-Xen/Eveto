@@ -1,4 +1,7 @@
 import asyncio
+import hashlib
+import hmac
+import json
 import uuid
 
 import httpx
@@ -10,6 +13,10 @@ app = FastAPI(title="Mock Payment Provider")
 
 # * The URL of Main Eveto API webhook endpoint
 EVETO_WEBHOOK_URL = "http://localhost:8000/api/v1/webhooks/payment"
+
+# * Shared secret with Eveto for HMAC signature verification.
+# MUST match Eveto's WEBHOOK__SECRET env var.
+WEBHOOK_SECRET = "dev-webhook-secret-change-in-prod"
 
 
 class PaymentRequest(BaseModel):
@@ -50,14 +57,33 @@ async def simulate_payment_and_call_webhook(reservation_id: int):
         "status": "paid",
     }
 
-    # ? Send the webhook to Eveto
+    # * Serialize payload to JSON string — we need the EXACT bytes
+    # * for signature computation. Using `content=` instead of `json=`
+    # * ensures the bytes we sign are the bytes we send.
+    payload_json = json.dumps(webhook_payload)
+
+    # * Compute HMAC-SHA256 signature
+    signature = hmac.new(
+        WEBHOOK_SECRET.encode(),
+        payload_json.encode(),
+        hashlib.sha256,
+    ).hexdigest()
+
+    # ? Send the webhook to Eveto WITH the signature header
     async with httpx.AsyncClient() as client:
         try:
             print(
                 f"[MockPayment] Calling Eveto webhook for reservation"
                 f"{reservation_id}..."
             )
-            resp = await client.post(EVETO_WEBHOOK_URL, json=webhook_payload)
+            resp = await client.post(
+                EVETO_WEBHOOK_URL,
+                content=payload_json,  # ← raw bytes, NOT json=
+                headers={
+                    "Content-Type": "application/json",
+                    "X-Signature": signature,  # ← NEW
+                },
+            )
             print(
                 f"[MockPayment] Webhook delivered! Eveto responded with "
                 f"{resp.status_code}-{resp.text}"

@@ -17,6 +17,7 @@ from app.api import api_router
 from app.core.dependencies import get_redis_client
 from app.core.lifespan import lifespan
 from app.core.middleware import RequestIDMiddleware, TimingMiddleware
+from app.core.security_headers import SecurityHeadersMiddleware
 from app.core.settings import settings
 from app.core.tracing import setup_tracing
 from app.db.session import get_db
@@ -74,8 +75,10 @@ def create_app() -> FastAPI:
     )
     # Timing: Measures the time taken by CORS, GZip, and the App.
     app.add_middleware(TimingMiddleware)
-    # RequestID: Outermost layer. Generates ID first so ALL logs have it.
+    # RequestID:Generates ID first so ALL logs have it.
     app.add_middleware(RequestIDMiddleware)
+
+    app.add_middleware(SecurityHeadersMiddleware)  # Outermost layer.
 
     # ? Prometheus Metrics (Instrumentator)
     # This exposes /metrics endpoint for Prometheus to scrape

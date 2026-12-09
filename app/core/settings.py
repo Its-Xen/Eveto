@@ -81,6 +81,14 @@ class OTelSettings(BaseModel):
     service_name: str = "eveto-api"
 
 
+class WebhookSettings(BaseModel):
+    """Settings for webhook signature verification."""
+
+    secret: SecretStr  # HMAC-SHA256 shared secret with payment provider
+    signature_header: str = "X-Signature"  # Header name the provider uses
+    timestamp_tolerance_seconds: int = 300  # Reject webhooks older than 5 minutes
+
+
 # Main Settings
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
@@ -104,6 +112,7 @@ class Settings(BaseSettings):
     jwt: JWTSettings
     mock_payment: MockPaymentSettings
     otel: OTelSettings
+    webhook: WebhookSettings
 
 
 # Instantiate globally

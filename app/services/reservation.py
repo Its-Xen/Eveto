@@ -7,6 +7,7 @@ from app.core.exceptions import NotFoundError
 from app.core.metrics import reservation_conflicts_total
 from app.models.reservation import Reservation, ReservationStatus
 from app.repositories.reservation import (
+    count_pending_reservations,
     create_reservation,
     get_expired_reservations,
     get_reservation_by_id,
@@ -15,6 +16,8 @@ from app.repositories.reservation import (
     save_changes,
 )
 from app.schemas.reservation import ReservationCreate
+
+MAX_PENDING_RESERVATIONS_PER_USER = 5
 
 
 async def create_new_reservation(
@@ -33,6 +36,17 @@ async def create_new_reservation(
         if existing_reservation:
             # Return the original reservation without doing it again.
             return existing_reservation
+
+    # ? Pending reservation cap, prevent inventory lock abuse
+    pending_count = await count_pending_reservations(db, user_id)
+    if pending_count >= MAX_PENDING_RESERVATIONS_PER_USER:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=(
+                f"You have {pending_count} pending reservations."
+                f"Please complete or cancel one before creating a new one."
+            ),
+        )
 
     ticket_type = await get_ticket_type_for_update(db, reservation_in.ticket_type_id)
 

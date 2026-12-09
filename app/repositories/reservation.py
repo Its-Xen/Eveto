@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.reservation import Reservation, ReservationStatus
@@ -24,6 +24,15 @@ async def get_reservation_by_id(
         select(Reservation).where(Reservation.id == reservation_id)
     )
     return result.scalar_one_or_none()
+
+
+async def count_pending_reservations(db: AsyncSession, user_id: int) -> int:
+    """Count how many pending reservations a user currently has."""
+    stmt = select(func.count(Reservation.id)).where(
+        Reservation.user_id == user_id, Reservation.status == ReservationStatus.pending
+    )
+    result = await db.execute(stmt)
+    return result.scalar_one()
 
 
 async def create_reservation(

@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class TicketTypeBase(BaseModel):
@@ -11,6 +11,13 @@ class TicketTypeBase(BaseModel):
     total_quantity: int = Field(gt=0, examples=[100])
     sales_start_at: datetime
     sales_end_at: datetime
+
+    @model_validator(mode="after")
+    def validate_sales_window(self) -> "TicketTypeBase":
+        """Ensure sales end after sales start."""
+        if self.sales_end_at <= self.sales_start_at:
+            raise ValueError("sales_end_at must be after sales_start_at")
+        return self
 
 
 class TicketTypeCreate(TicketTypeBase):

@@ -14,6 +14,7 @@ from app.models.api_key import ApiKey
 from app.models.user import User, UserRole
 from app.repositories.api_key import get_api_key_by_hash
 from app.repositories.user import get_user_by_id
+from app.services.feature_flag import FeatureFlagService
 
 # This tells FastAPI how to extract the token from the request header.
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
@@ -97,3 +98,10 @@ async def get_optional_api_key_user(
         return None
     key_hash = hashlib.sha256(x_api_key.encode()).hexdigest()
     return await get_api_key_by_hash(db, key_hash)
+
+
+async def get_feature_flag_service(
+    redis: Annotated[Redis, Depends(get_redis_client)],
+) -> FeatureFlagService:
+    """FastAPI dependency to inject the feature flag service."""
+    return FeatureFlagService(redis)

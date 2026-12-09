@@ -5,6 +5,7 @@ from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.dependencies import get_current_user
+from app.core.rate_limit import check_redis_rate_limit
 from app.db.session import get_db
 from app.models.user import User
 from app.schemas.auth import Token, UserRequest, UserResponse
@@ -17,7 +18,7 @@ router = APIRouter()
     "/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED
 )
 async def register_api(
-    user_in: UserRequest, db: AsyncSession = Depends(get_db)
+    user_in: UserRequest, db: Annotated[AsyncSession, Depends(get_db)]
 ) -> UserResponse:
     """Register a new user"""
     return await register(db, user_in)
@@ -25,7 +26,9 @@ async def register_api(
 
 @router.post("/login", response_model=Token)
 async def login_api(
-    form_data: OAuth2PasswordRequestForm = Depends(), db: AsyncSession = Depends(get_db)
+    form_data: Annotated[OAuth2PasswordRequestForm, Depends()],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _rate_limit: Annotated[None, Depends(check_redis_rate_limit)],
 ) -> Token:
     """Login and get access/refresh tokens"""
     return await login(db, form_data.username, form_data.password)

@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.models.event import StatusEnum
 
@@ -13,6 +13,13 @@ class EventBase(BaseModel):
     )
     starts_at: datetime = Field(examples=["2024-12-31T20:00:00Z"])
     ends_at: datetime = Field(examples=["2025-01-01T01:00:00Z"])
+
+    @model_validator(mode="after")
+    def validate_dates(self) -> "EventBase":
+        """Ensure event ends after it starts."""
+        if self.ends_at <= self.starts_at:
+            raise ValueError("ends_at must be after starts_at")
+        return self
 
 
 class EventCreate(EventBase):
